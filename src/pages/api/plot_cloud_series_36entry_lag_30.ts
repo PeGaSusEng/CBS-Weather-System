@@ -2,8 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 export const config = {
-  runtime: 'edge',
-  regions: ['all'],                // cache di semua edge region
+  runtime: 'edge',               // cache di semua edge region
 }
 
 export default async function handler(req: NextRequest) {

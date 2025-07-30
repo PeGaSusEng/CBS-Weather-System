@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export const config = {
   runtime: 'edge',
-  regions: ['all'],
 }
 
 export default async function handler(req: NextRequest) {
