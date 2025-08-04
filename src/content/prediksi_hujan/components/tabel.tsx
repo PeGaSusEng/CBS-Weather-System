@@ -52,6 +52,53 @@ export default function TabelPrediksiHujan() {
         const arrGsmapRes = Array.isArray(gsmapRes) ? gsmapRes : [];
         const arrCnn30 = Array.isArray(cnn30Res) ? cnn30Res : [];
         const arrCnn60 = Array.isArray(cnn60Res) ? cnn60Res : [];
+        
+
+        // === ADD: satu kali saja sebelum build rows ===
+        const mapCnn30 = new Map(
+          arrCnn30.map(d => [d.timestamp, Number(d.chance)])
+        );
+        const mapCnn60 = new Map(
+          arrCnn60.map(d => [d.timestamp, Number(d.chance)])
+        );
+
+         // === ADD: fungsi binary-search untuk cari nearest timestamp ===
+      type Timed = { waktu_wib: string; ch_mm: number; t: number };
+      function findNearest(arr: Timed[], target: number): Timed {
+        let lo = 0, hi = arr.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (arr[mid].t < target) lo = mid + 1;
+          else hi = mid;
+        }
+        const cand = [arr[lo], arr[lo - 1]].filter(Boolean) as Timed[];
+        return cand.reduce((best, cur) =>
+          Math.abs(cur.t - target) < Math.abs(best.t - target) ? cur : best
+        );
+      }
+
+      // === Sesudah: tambahkan anotasi tipe pada semua callback ===
+      const sortedAws: Array<{ filename: string; data: Timed[] }> = arrAwsRes.map(
+        (stasiun: AwsData) => ({
+          filename: stasiun.filename,
+          data: stasiun.data
+            .map((item: AwsItem): Timed => ({
+              ...item,
+              t: Date.parse(item.waktu_wib),
+            }))
+            .sort((a: Timed, b: Timed) => a.t - b.t)
+        })
+      );
+
+      const sortedGsmap: Timed[] = arrGsmapRes
+        .map((item: GsmapItem): Timed => ({
+          waktu_wib: item.waktu_wib,
+          ch_mm: item.curah_hujan_mm,
+          t: Date.parse(item.waktu_wib),
+        }))
+        .sort((a: Timed, b: Timed) => a.t - b.t);
+
+
 
         const cnnTimestamps = Array.from(new Set(
           [...arrCnn30, ...arrCnn60].map(d => d.timestamp)
@@ -62,13 +109,8 @@ export default function TabelPrediksiHujan() {
           const jam = timestamp.slice(11, 16);
 
 
-          const cnnData30 = arrCnn30.find(d => d.timestamp === timestamp);
-          const cnnData60 = arrCnn60.find(d => d.timestamp === timestamp);
-          
-          const prediksiCNN30 = cnnData30 ? cnnData30.chance : undefined;
-          const prediksiCNN60 = cnnData60 ? cnnData60.chance : undefined;
-
-
+          const prediksiCNN30 = mapCnn30.get(timestamp);
+          const prediksiCNN60 = mapCnn60.get(timestamp);
           const labelCNN30 = prediksiCNN30 !== undefined
             ? (Number(prediksiCNN30) > 0.5 ? "Hujan" : "Tidak Hujan")
             : "-";
@@ -78,21 +120,23 @@ export default function TabelPrediksiHujan() {
 
 
           let chAws: number | string = "-";
-          if (arrAwsRes && arrAwsRes.length) {
+          if (sortedAws.length) {
+            const targetT = Date.parse(timestamp);
             let total = 0, count = 0;
-            arrAwsRes.forEach((stasiun) => {
-              const obs = stasiun.data.reduce((a: GsmapItem, b: GsmapItem) => {
-                const timeA = Math.abs(new Date(a.waktu_wib).getTime() - new Date(timestamp).getTime());
-                const timeB = Math.abs(new Date(b.waktu_wib).getTime() - new Date(timestamp).getTime());
-                return timeA < timeB ? a : b;
-              }, {}); 
-              if (Object.keys(obs).length > 0 && Math.abs(new Date(obs.waktu_wib).getTime() - new Date(timestamp).getTime()) < 11 * 60 * 1000) {
-                total += Number(obs.ch_mm);
-                count += 1;
+
+            sortedAws.forEach(stasiun => {
+              const nearest = findNearest(stasiun.data, targetT);
+              if (Math.abs(nearest.t - targetT) < 11 * 60 * 1000) {
+                total += nearest.ch_mm;
+                count++;
               }
             });
-            if (count) chAws = (total / count).toFixed(2);
+
+            chAws = count
+              ? (total / count).toFixed(2)
+              : "-";
           }
+
 
 
           const labelObs = chAws === "-" ? "-" : classifyHujan(Number(chAws));

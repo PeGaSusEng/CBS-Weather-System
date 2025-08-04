@@ -452,7 +452,7 @@ useEffect(() => {
             <LayersControl position="bottomright" collapsed={false}>
               <LayersControl.BaseLayer checked name="Peta Navigasi">
                 <TileLayer
-                  url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
+                  url="https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"
                   attribution="&copy; OpenStreetMap contributors"
                 />
               </LayersControl.BaseLayer>
