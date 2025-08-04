@@ -16,7 +16,9 @@ import { Chart as ChartJS, LineElement, PointElement, CategoryScale, LinearScale
 import Image from 'next/image';
 import React, { useMemo, useCallback } from 'react';
 import { useTransition } from 'react';
+import { canvas } from 'leaflet';
 
+const canvasRenderer = canvas();
 const RegionMarker = React.memo(
   ({
     region,
@@ -42,6 +44,7 @@ const RegionMarker = React.memo(
 
     return (
       <CircleMarker
+        renderer={canvasRenderer}
         center={[region.lat, region.lon]}
         radius={11}
         pathOptions={pathOptions}
@@ -262,7 +265,6 @@ const urlLag60 = "/api/ensemble_plot_lag_60";
 const PetaCBM = () => {
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const [chartData, setChartData] = useState<any>(null);
-  const [geojsonDataList, setGeojsonDataList] = useState<any[]>([]);
   const [gsmapcekOverlayList, setGsmapcekOverlayList] = useState<any[]>([]);
   const [gsmapcekLegendUrl, setGsmapcekLegendUrl] = useState<string | null>(null);
   const [currentOverlayIndex, setCurrentOverlayIndex] = useState(0);
@@ -277,7 +279,8 @@ const PetaCBM = () => {
   const [progress, setProgress] = useState(0);
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [isPending, startTransition] = useTransition();
-
+  const BOUNDS = new LatLngBounds([-7.28, 107.58], [-6.92, 107.94]);
+  const mapStyle = useMemo(() => ({ height: '700px', width: '100%' }), []);
  
   const prevOverlay = useCallback(() => {
     setCurrentOverlayIndex(i => (i > 0 ? i - 1 : gsmapcekOverlayList.length - 1));
@@ -294,19 +297,20 @@ const PetaCBM = () => {
     [selectedRegion]
   );
 
-  const onSelectRegion = debounce((name: string) => {
-    setSelectedRegion(name);
-    setLoadingProgress(true);
-    setProgress(0);
-    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
-    progressIntervalRef.current = setInterval(() => {
-      setProgress(p => Math.min(p + 10, 90));
-    }, 100);
-  }, 150);
+  const onSelectRegion = useMemo(
+    () => debounce((name: string) => {
+      setSelectedRegion(name);
+      setLoadingProgress(true);
+      setProgress(0);
+      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+      progressIntervalRef.current = setInterval(() => {
+        setProgress(p => Math.min(p + 10, 90));
+      }, 100);
+    }, 150),
+    []  
+  );
 
-    
-  
-
+     
 useEffect(() => {
     if (!selectedRegion) return;
 
@@ -437,9 +441,9 @@ useEffect(() => {
     <div className="container mx-auto p-4">
       <div className="flex flex-col lg:flex-row gap-6">
         <div className="w-full lg:w-1/2">
-          <MapContainer
-            style={{ height: '700px', width: '100%' }}
-            bounds={new LatLngBounds([-7.28, 107.58], [-6.92, 107.94])}
+          <MapContainer preferCanvas
+            bounds={BOUNDS} 
+            style={mapStyle}
             center={[-7.05, 107.75]}
             zoom={13}
             zoomControl={false}

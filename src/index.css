@@ -102,3 +102,10 @@ body,
   margin-top: 8px;     /* <<< titik koma */
   z-index: 1000;       /* <<< titik koma */
 }
+
+@media (max-width: 768px) {
+  /* Leaflet Zoom Control */
+  .leaflet-control-zoom {
+    display: none !important;
+  }
+}
