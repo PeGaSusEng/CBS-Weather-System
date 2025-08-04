@@ -165,7 +165,7 @@ export default function TabelPrediksiHujan() {
             <thead className="bg-blue-100 sticky top-0 z-10">
               <tr>
                 <th className="p-2">Tanggal</th>
-                <th className="p-2">Jam</th>
+                <th className="p-2">Jam (WIB)</th>
                 <th className="p-2">CH AWS (mm)</th>
                 <th className="p-2">CH GSMaP (mm)</th>
                 <th className="p-2">Prakiraan (%)</th>

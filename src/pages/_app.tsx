@@ -5,6 +5,9 @@ import { useEffect, useState } from 'react';
 import SplashScreen from '@/components/SplashScreen';
 import { Roboto } from 'next/font/google';
 import Head from 'next/head'; 
+import 'leaflet/dist/leaflet.css'
+import 'leaflet-minimap/dist/Control.MiniMap.min.css'
+
 
 
 const roboto = Roboto({

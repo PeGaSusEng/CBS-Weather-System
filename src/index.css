@@ -91,3 +91,14 @@ body,
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 
+.legend {
+  position: relative; /* container legend harus relative */
+}
+
+.legend + .leaflet-control-minimap {
+  position: absolute;  /* <<< titik koma wajib */
+  top: 100%;           /* <<< persen + titik koma */
+  left: 0;             /* <<< titik koma juga */
+  margin-top: 8px;     /* <<< titik koma */
+  z-index: 1000;       /* <<< titik koma */
+}

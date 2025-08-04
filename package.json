@@ -22,6 +22,7 @@
     "chartjs-plugin-datalabels": "^2.2.0",
     "framer-motion": "^12.16.0",
     "leaflet": "^1.9.4",
+    "leaflet-minimap": "^3.6.1",
     "leaflet-velocity": "^2.1.4",
     "lodash.debounce": "^4.0.8",
     "next": "^15.3.2",

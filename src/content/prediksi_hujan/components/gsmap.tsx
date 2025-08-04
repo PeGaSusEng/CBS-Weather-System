@@ -3,17 +3,60 @@ import {
   MapContainer,
   TileLayer,
   CircleMarker,
-  Tooltip,
+  Popup,
   LayersControl,
   ImageOverlay,
+  ZoomControl,
 } from 'react-leaflet';
 import { LatLngBounds } from 'leaflet';
-import { useEffect, useState } from 'react';
+import { useEffect, useState,useRef } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { Line, Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, LineElement, PointElement, CategoryScale, LinearScale, Title, Tooltip as ChartTooltip, Legend, BarElement, ChartData } from 'chart.js';
 import Image from 'next/image';
+import React, { useMemo, useCallback } from 'react';
+import { useTransition } from 'react';
 
+const RegionMarker = React.memo(
+  ({
+    region,
+    isAws,
+    onSelect,
+  }: {
+    region: Region;
+    isAws: boolean;
+    onSelect: (name: string) => void;
+  }) => {
+    const pathOptions = useMemo(
+      () => ({
+        color: isAws ? "#8a158bff" : "#FF0000",
+        fillColor: isAws ? "#ff00ccff" : "#FF0000",
+        fillOpacity: 1,
+      }),
+      [isAws]
+    );
+
+    const handleClick = useCallback(() => {
+      onSelect(region.name);
+    }, [onSelect, region.name]);
+
+    return (
+      <CircleMarker
+        center={[region.lat, region.lon]}
+        radius={11}
+        pathOptions={pathOptions}
+        eventHandlers={{
+          click: handleClick,
+        }}
+      >
+        <Popup closeButton={false}>
+          <span className="font-bold">{region.name}</span>
+        </Popup>
+      </CircleMarker>
+    );
+  }
+);
+RegionMarker.displayName = 'RegionMarker';
 
 ChartJS.register(
   CategoryScale,
@@ -33,14 +76,11 @@ type Region = {
 
 
 const PrevIcon = () => (
-  <svg width="24" height="24" fill="none">
-    <path d="M20 10l-6 6 6 6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
+  <span className="text-white text-2xl font-bold select-none">|&lt;</span>
 );
+
 const NextIcon = () => (
-  <svg width="24" height="24" fill="none">
-    <path d="M12 10l6 6-6 6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
+  <span className="text-white text-2xl font-bold select-none">&gt;|</span>
 );
 
 const wilayahList: Region[] = [
@@ -49,7 +89,7 @@ const wilayahList: Region[] = [
   { name: "Paseh", lat: -7.0807, lon: 107.7894 },
   { name: "Cikitu", lat: -7.058, lon: 107.727 }, 
   { name: "Nagrak_Pacet", lat: -7.085, lon: 107.721 }, 
-  { name: "Cihaawuk", lat: -7.032, lon: 107.851 },
+  { name: "Cihawuk", lat: -7.032, lon: 107.851 },
   { name: "Rancaekek", lat: -6.9807, lon: 107.7312 },  
   { name: "Solokanjeruk", lat: -7.0118, lon: 107.7468 },
   { name: "Pacet", lat: -7.1400, lon: 107.8200 },  
@@ -189,6 +229,8 @@ const getRainPredictionDataLag60 = async (url: string) => {
   }
 };
 
+
+
 const calculateAverageProbabilities = (dataLag30: any[], dataLag60: any[]) => {
   const models = Array.from(new Set([...dataLag30.map((item) => item.model), ...dataLag60.map((item) => item.model)]));
   const averages = models.map((model) => {
@@ -204,6 +246,15 @@ const calculateAverageProbabilities = (dataLag30: any[], dataLag60: any[]) => {
   });
   return averages;
 };
+
+function debounce<T extends (...args: any[]) => void>(fn: T, delay: number) {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return (...args: Parameters<T>) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+}
+
 
 const urlLag30 = "/api/ensemble_plot_lag_30";  
 const urlLag60 = "/api/ensemble_plot_lag_60";  
@@ -221,70 +272,119 @@ const PetaCBM = () => {
   const bounds = new LatLngBounds([-7.28, 107.58], [-6.92, 107.94]); 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const awsStations = ["Ibun", "Nagrak_Pacet", "Cihawuk","Cikitu"];
+  const [loadingProgress, setLoadingProgress] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [isPending, startTransition] = useTransition();
+
  
+  const prevOverlay = useCallback(() => {
+    setCurrentOverlayIndex(i => (i > 0 ? i - 1 : gsmapcekOverlayList.length - 1));
+    setCurrentLegendIndex(i => (i > 0 ? i - 1 : gsmapcekLegendList.length - 1));
+  }, [gsmapcekOverlayList.length, gsmapcekLegendList.length]);
+
+  const nextOverlay = useCallback(() => {
+    setCurrentOverlayIndex(i => (i < gsmapcekOverlayList.length - 1 ? i + 1 : 0));
+    setCurrentLegendIndex(i => (i < gsmapcekLegendList.length - 1 ? i + 1 : 0));
+  }, [gsmapcekOverlayList.length, gsmapcekLegendList.length]);
+
+  const selectedRegionObj = useMemo(
+    () => wilayahList.find(r => r.name === selectedRegion) || null,
+    [selectedRegion]
+  );
+
+  const onSelectRegion = debounce((name: string) => {
+    setSelectedRegion(name);
+    setLoadingProgress(true);
+    setProgress(0);
+    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+    progressIntervalRef.current = setInterval(() => {
+      setProgress(p => Math.min(p + 10, 90));
+    }, 100);
+  }, 150);
+
+    
   
 
-  useEffect(() => {
+useEffect(() => {
     if (!selectedRegion) return;
+
+    let cancelled = false;
     const updateChartData = async () => {
-      const rainfallData       = await getRainfallData(selectedRegion);
+      const rainfallData = await getRainfallData(selectedRegion);
       const regionRainfallData = await getRegionRainfallData(selectedRegion);
       const dataLag30 = await getRainPredictionDataLag30(urlLag30);
       const dataLag60 = await getRainPredictionDataLag60(urlLag60);
-      const averages       = calculateAverageProbabilities(dataLag30, dataLag60);
-      const models         = averages.map((item) => item.model);
-      const avgHujan       = averages.map((item) => item.avgHujan);
-      const avgTidakHujan  = averages.map((item) => item.avgTidakHujan);
-      setChartData({
-        chart1: {
-          labels: rainfallData.labels,
-          datasets: [
-            {
-              label: `CH (mm/jam) ${selectedRegion}`,
-              data: rainfallData.values,
-              borderColor: 'rgb(75, 192, 192)',
-              tension: 0.1,
-            },
-          ],
-        },
-        chart2: {
-          labels: regionRainfallData.labels,
-          datasets: [
-            {
-              label: `Curah Hujan (mm/menit) ${selectedRegion}`,
-              data: regionRainfallData.values,
-              borderColor: 'rgb(255, 99, 132)',
-              tension: 0.1,
-            },
-          ],
-        },
-        chart3: {
-          labels: models,
-          datasets: [
-            {
-              label: `Avg Prob Hujan ${selectedRegion}`,
-              data: avgHujan,
-              backgroundColor: 'rgba(75, 192, 192, 0.5)',
-              borderColor: 'rgb(75, 192, 192)',
-              borderWidth: 1,
-            },
-            {
-              label: `Avg Prob Tidak Hujan ${selectedRegion}`,
-              data: avgTidakHujan,
-              backgroundColor: 'rgba(255, 99, 132, 0.5)',
-              borderColor: 'rgb(255, 99, 132)',
-              borderWidth: 1,
-            },
-          ],
-        },
+      const averages = calculateAverageProbabilities(dataLag30, dataLag60);
+      const models = averages.map(i => i.model);
+      const avgHujan = averages.map(i => i.avgHujan);
+      const avgTidakHujan = averages.map(i => i.avgTidakHujan);
+
+      if (cancelled) return;
+
+      startTransition(() => {
+        setChartData({
+          chart1: {
+            labels: rainfallData.labels,
+            datasets: [
+              {
+                label: `CH (mm/jam) ${selectedRegion}`,
+                data: rainfallData.values,
+                borderColor: 'rgb(75, 192, 192)',
+                tension: 0.1,
+              },
+            ],
+          },
+          chart2: {
+            labels: regionRainfallData.labels,
+            datasets: [
+              {
+                label: `Curah Hujan (mm/menit) ${selectedRegion}`,
+                data: regionRainfallData.values,
+                borderColor: 'rgb(255, 99, 132)',
+                tension: 0.1,
+              },
+            ],
+          },
+          chart3: {
+            labels: models,
+            datasets: [
+              {
+                label: `Peluang Hujan ${selectedRegion}`,
+                data: avgHujan,
+                backgroundColor: 'rgba(52, 6, 255, 0.5)',
+                borderColor: 'rgba(79, 192, 75, 1)',
+                borderWidth: 1,
+              },
+              {
+                label: `Peluang Tidak Hujan ${selectedRegion}`,
+                data: avgTidakHujan,
+                backgroundColor: 'rgba(255, 255, 0, 0.5)',
+                borderColor: 'rgb(255, 99, 132)',
+                borderWidth: 1,
+              },
+            ],
+          },
+        });
+        setLoadingProgress(false);
+        setProgress(100);
       });
     };
 
     updateChartData();
+      return () => {
+        cancelled = true;
+        if (progressIntervalRef.current) {
+          clearInterval(progressIntervalRef.current);
+          progressIntervalRef.current = null;
+        }
+      };
   }, [selectedRegion]);
 
 
-    useEffect(() => {
+
+  useEffect(() => {
       const fetchData = async () => {
         try {
           setIsLoading(true);
@@ -322,14 +422,17 @@ const PetaCBM = () => {
       };
 
       fetchData();
-    }, []);
+  }, []);
 
   useEffect(() => {
-    if (gsmapcekLegendList.length > 0 && gsmapcekOverlayList.length > 0) {
-      setCurrentDatetime(gsmapcekOverlayList[currentOverlayIndex]?.datetime || '');
-      setGsmapcekLegendUrl(gsmapcekLegendList[currentLegendIndex]?.url || '');
-    }
+      if (gsmapcekLegendList.length > 0 && gsmapcekOverlayList.length > 0) {
+        setCurrentDatetime(gsmapcekOverlayList[currentOverlayIndex]?.datetime || '');
+        setGsmapcekLegendUrl(gsmapcekLegendList[currentLegendIndex]?.url || '');
+      }
   }, [currentOverlayIndex, currentLegendIndex, gsmapcekOverlayList, gsmapcekLegendList]);
+
+
+
   return (
     <div className="container mx-auto p-4">
       <div className="flex flex-col lg:flex-row gap-6">
@@ -339,25 +442,15 @@ const PetaCBM = () => {
             bounds={new LatLngBounds([-7.28, 107.58], [-6.92, 107.94])}
             center={[-7.05, 107.75]}
             zoom={13}
+            zoomControl={false}
           >
-            <LayersControl position="topright">
+          <ZoomControl position="bottomright" />
+            <LayersControl position="bottomright" collapsed={false}>
               <LayersControl.BaseLayer checked name="Peta Navigasi">
                 <TileLayer
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
                   attribution="&copy; OpenStreetMap contributors"
                 />
-              </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer name="Satelit">
-                <TileLayer
-                  url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                  attribution="Tiles © Esri"
-                />
-              </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer name="Peta Terang">
-                <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png" />
-              </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer name="Peta Gelap">
-                <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png" />
               </LayersControl.BaseLayer>
 
               <LayersControl.Overlay name="Peta GSMaP" checked={false}>
@@ -369,9 +462,7 @@ const PetaCBM = () => {
                     zIndex={1000}
                   />
                 )}
-              </LayersControl.Overlay>
-
-   
+              </LayersControl.Overlay>   
               <LayersControl.Overlay name="Legenda GSMaP" checked={false}>
                 <div style={{
                   position: 'absolute',
@@ -387,39 +478,32 @@ const PetaCBM = () => {
                     <Image
                       src={gsmapcekLegendUrl}
                       alt="GS Map Legend"
-                      width={90}
-                      height={90}
+                      width={80}
+                      height={80}
                       style={{ objectFit: 'contain', width: '100%', height: 'auto' }}
                     />
                   )}
                 </div>
               </LayersControl.Overlay>
             </LayersControl>
-            {wilayahList.map((region, idx) => (
-              <CircleMarker
-                key={idx}
-                center={[region.lat, region.lon]}
-                radius={11}
-                color="blue"
-                fillOpacity={0.7}
-                eventHandlers={{
-                  click: () => {
-                    setSelectedRegion(region.name);
-                  },
-                }}
-              >
-                <Tooltip>{region.name}</Tooltip>
-              </CircleMarker>
+            {wilayahList.map(region => (
+              <RegionMarker
+                key={region.name}
+                region={region}
+                isAws={awsStations.includes(region.name)}
+                onSelect={onSelectRegion}
+              />
+
             ))}
+
+
           </MapContainer>
+            <br />
             <br />
             <div className="flex justify-center mt-4">
               <div className="bg-gray-800 rounded-xl px-4 py-2 flex items-center gap-4 shadow-lg">
                 <button
-                  onClick={() => {
-                    setCurrentOverlayIndex((prev) => (prev > 0 ? prev - 1 : gsmapcekOverlayList.length - 1));
-                    setCurrentLegendIndex((prev) => (prev > 0 ? prev - 1 : gsmapcekOverlayList.length - 1));
-                  }}
+                  onClick={prevOverlay}
                   className="p-1 rounded-full hover:bg-white/10 transition"
                 >
                   <PrevIcon />
@@ -429,10 +513,7 @@ const PetaCBM = () => {
                 </span>
 
                 <button
-                  onClick={() => {
-                    setCurrentOverlayIndex((prev) => (prev < gsmapcekOverlayList.length - 1 ? prev + 1 : 0));
-                    setCurrentLegendIndex((prev) => (prev < gsmapcekOverlayList.length - 1 ? prev + 1 : 0));
-                  }}
+                  onClick={nextOverlay}
                   className="p-1 rounded-full hover:bg-white/10 transition"
                 >
                   <NextIcon />
@@ -443,11 +524,27 @@ const PetaCBM = () => {
         <div className="w-full lg:w-1/2">
           <div className="bg-white rounded-lg shadow-md p-4 h-full">
             <h2 className="text-xl font-bold mb-4">
-              {selectedRegion ? `Curah Hujan dan Evaluasi Model Prediksi di ${selectedRegion}` : 'Pilih Wilayah'}
+              {selectedRegion ? `Curah Hujan dan Kemungkinan Hujan di ${selectedRegion}` : 'Pilih Wilayah'}
             </h2>
+              {!selectedRegion && (
+                <p className="text-center text-gray-500 mb-6">
+                  Silahkan klik titik merah dan titik pink
+                </p>
+              )}
 
-            {chartData && chartData.chart1 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+             {selectedRegion && loadingProgress && (
+                 (
+                  <div className="w-full bg-gray-200 rounded-full h-2 mb-4 overflow-hidden">
+                    <div
+                      className="bg-blue-500 h-full transition-all"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                ))}
+
+              {selectedRegion && !loadingProgress && chartData &&(
+                <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 <div className="bg-gray-50 p-4 rounded-lg">
                   <h3 className="font-semibold mb-2">Pola Curah Hujan Harian (Data GSMap)</h3>
                   <div className="h-64">
@@ -473,51 +570,101 @@ const PetaCBM = () => {
                     />
                   </div>
                 </div>
+                          
               </div>
-            ) : (
-              <p>Data sedang dimuat...</p>
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-            {chartData && chartData.chart3 && (
-              <div className="bg-gray-50 p-4 rounded-lg mb-6">
-                <h3 className="font-semibold mb-2">Rata-rata Akurasi Model Prediksi</h3>
-                <div className="h-64">
-                  <Bar
-                    data={chartData.chart3}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-              {selectedRegion ? (
-                    <>
-                    <div className="bg-gray-50 p-4 rounded-lg">
-                    <h3 className="font-semibold mb-2">Informasi Wilayah</h3>
-                      <div className="h-64 p-4 overflow-y-auto">
-                        <h4 className="font-medium text-lg">{selectedRegion}</h4>
-                        <div className="mt-4 space-y-2">
-                          <p><span className="font-medium">Koordinat:</span> {
-                            wilayahList.find(r => r.name === selectedRegion)?.lat + ', ' + 
-                            wilayahList.find(r => r.name === selectedRegion)?.lon
-                          }</p>
-                          <p><span className="font-medium">Update Terakhir:</span> {new Date().toLocaleDateString()} </p>
-                        </div>
-                        <div className="overflow-y-auto max-h-40 p-2 bg-white rounded-lg shadow-sm">
-                          <p className="text-xs leading-tight text-gray-600">
-                            Data satelit dan hasil observasi lapangan digunakan untuk memperkirakan peluang hujan di wilayah{' '}
-                            <span className="font-medium text-indigo-600">{selectedRegion}</span> dari sekarang hingga{' '}
-                            <span className="font-medium">30–60 menit</span> ke depan. Akurasi model disajikan sebagai probabilitas terjadinya{' '}
-                            <span className="text-green-600 font-medium">hujan</span> dan{' '}
-                            <span className="text-red-600 font-medium">tidak hujan</span> pada rentang waktu{' '}
-                            <span className="px-1 bg-gray-100 rounded">30 menit</span> maupun{' '}
-                            <span className="px-1 bg-gray-100 rounded">60 menit</span> ke depan, dihitung sejak saat ini.
-                          </p>
-                        </div>
-                      </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div className="bg-gray-50 p-4 rounded-lg mb-6">
+                  <h3 className="font-semibold mb-2">Tingkat Keyakinan Model</h3>
+                  <div className="h-64">
+                    <Bar
+                      data={chartData.chart3}
+                      options={{
+                        responsive: true,
+                        maintainAspectRatio: false,
+                      }}
+                    />
+                  </div>
+                    {/* Tambahkan ringkasan probabilitas di sini */}
+                    <div className="mt-3 text-sm text-gray-700">
+                      {(() => {
+                        const arr: number[] = chartData.chart3.datasets[0].data as number[];
+                        const pHujan = (arr.reduce((sum, x) => sum + x, 0) / arr.length) * 100;
+                        const pTidak = 100 - pHujan;
+                        const ph = pHujan.toFixed(1);
+                        const pt = pTidak.toFixed(1);
+                        let label: string;
+                        if (pHujan < 30) label = 'rendah';
+                        else if (pHujan < 70) label = 'sedang';
+                        else label = 'tinggi';
+                        return (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {/* Badge Potensi Hujan */}
+                          <div className="flex items-center bg-blue-100 text-blue-800 px-3 py-1 rounded-full shadow-sm">
+                            {/* Icon tetesan air */}
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              className="h-4 w-4 flex-shrink-0"
+                              fill="currentColor"
+                              viewBox="0 0 20 20"
+                            >
+                              <path d="M10 2.5c.69 0 1.45.38 2 1l.29.35a6.002 6.002 0 01.79 5.87A6 6 0 0110 18a6 6 0 01-3.08-10.28l.29-.35c.55-.62 1.31-1 2-1z" />
+                            </svg>
+                            <span className="ml-2 text-sm font-medium">
+                              Hujan: {ph}% ({label})
+                            </span>
+                          </div>
+
+                          {/* Badge Potensi Cerah */}
+                          <div className="flex items-center bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full shadow-sm">
+                            {/* Icon matahari */}
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              className="h-4 w-4 flex-shrink-0"
+                              fill="currentColor"
+                              viewBox="0 0 20 20"
+                            >
+                              <path d="M10 3.5a.75.75 0 01.75.75V6a.75.75 0 01-1.5 0V4.25A.75.75 0 0110 3.5zm0 9a2 2 0 100-4 2 2 0 000 4zm6.97-2.97a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 11-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM4.09 4.09a.75.75 0 011.06 0L6.21 5.15a.75.75 0 11-1.06 1.06L4.09 5.15a.75.75 0 010-1.06zM16 9.25a.75.75 0 010 1.5h-1.25a.75.75 0 010-1.5H16zm-11 0a.75.75 0 010 1.5H3.75a.75.75 0 010-1.5H5zm9.91 4.66a.75.75 0 10-1.06 1.06l1.06 1.06a.75.75 0 101.06-1.06l-1.06-1.06zM4.09 15.91a.75.75 0 011.06 0l1.06 1.06a.75.75 0 11-1.06 1.06L4.09 16.97a.75.75 0 010-1.06z" />
+                            </svg>
+                            <span className="ml-2 text-sm font-medium">
+                              Cerah: {pt}%
+                            </span>
+                          </div>
+                        </div> 
+                        );
+                      })()}  
                     </div>
+                  </div>
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="font-semibold mb-2">Informasi Wilayah</h3>
+                        <div className="h-64 p-4 overflow-y-auto">
+                          <h4 className="font-medium text-lg">{selectedRegion}</h4>
+                          <div className="mt-4 space-y-2">
+                          <p>
+                            <span className="font-medium">Koordinat:</span>{' '}
+                            {selectedRegionObj ? `${selectedRegionObj.lat}, ${selectedRegionObj.lon}` : '-'}
+                          </p>
+
+                            <p><span className="font-medium">Update Terakhir:</span> {new Date().toLocaleDateString()} </p>
+                          </div>
+                          <div className="overflow-y-auto max-h-90 p-2 bg-white rounded-lg shadow-sm">
+                            <p className="text-base leading-tight text-gray-600">
+                              Data satelit dan hasil observasi lapangan digunakan untuk memperkirakan peluang hujan di wilayah{' '}
+                              <span className="font-medium text-indigo-600">{selectedRegion}</span> dari sekarang hingga{' '}
+                              <span className="font-medium">30–60 menit</span> ke depan. Tingkat kepastian disajikan sebagai probabilitas terjadinya{' '}
+                              <span className="text-green-600 font-medium">hujan</span> dan{' '}
+                              <span className="text-red-600 font-medium">tidak hujan</span> pada rentang waktu{' '}
+                              <span className="px-1 bg-gray-100 rounded">30 menit</span> maupun{' '}
+                              <span className="px-1 bg-gray-100 rounded">60 menit</span> ke depan, dihitung sejak saat ini.
+                            </p>
+                          </div>
+                        </div>
+                    </div>
+                </div>
+                </>
+              )}  
+              
+              {selectedRegion && chartData && chartData.chart1 && chartData.chart2 && chartData.chart3 ? (
+                    <>
                     </>
                   ) : (
                       <div className="max-w-lg mx-auto mt-6 bg-white border border-gray-200 rounded-lg shadow hover:shadow-lg transition-shadow">
@@ -527,8 +674,8 @@ const PetaCBM = () => {
                         </div>
                         <div className="p-4 space-y-4">
                           <p className="text-gray-600">
-                            Klik <span className="font-medium text-blue-600">titik biru</span> di peta untuk menampilkan grafik perbandingan curah hujan{' '}
-                            <span className="font-semibold">GSMaP</span> (estimasi satelit) dan <span className="font-semibold">AWS</span> (data observasi) selama
+                            Klik <span className="font-medium text-red-600">titik merah</span> di peta untuk menampilkan grafik perbandingan curah hujan{' '}
+                            <span className="font-semibold">GSMaP</span> (estimasi satelit) dan <span className="font-medium text-pink-600">titik pink</span> (data observasi) selama
                             24 jam terakhir di lokasi Cekungan Bandung.
                           </p>
                           <div className="space-y-4">
@@ -554,7 +701,6 @@ const PetaCBM = () => {
           </div>
         </div>
       </div>
-    </div>
   );
 };
 

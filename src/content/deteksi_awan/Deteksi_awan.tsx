@@ -8,7 +8,56 @@ import { GeoJSON } from 'react-leaflet';
 import debounce from 'lodash.debounce';
 import { CircleMarker as LeafletCircleMarker, Tooltip } from 'react-leaflet';
 import type { FeatureCollection } from 'geojson';
+import type { ImageOverlay as LeafletImageOverlay } from 'leaflet'
+import type { LatLngExpression } from 'leaflet'
+import * as L from 'leaflet'
+import { ZoomControl, ScaleControl } from 'react-leaflet'
+import MiniMap from 'leaflet-minimap'
+import Image from "next/image";
 
+
+
+export function MiniMapControl() {
+  const map = useMap();
+
+  useEffect(() => {
+    // 1. Buat layer OSM untuk minimap
+    const osm2 = new L.TileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
+
+    // 2. Pasang minimap ke peta utama
+    const mini = new MiniMap(osm2, {
+      toggleDisplay: true,
+      minimized: false,
+      width: 360,
+      height: 160,
+    }).addTo(map);
+
+    // 3. Dapatkan container minimap untuk styling (opsional)
+    const miniEl = (mini as any).getContainer();
+    const legendEl = document.querySelector<HTMLElement>('.legend');
+    if (legendEl && miniEl) {
+      legendEl.appendChild(miniEl);
+      miniEl.style.position = 'relative';
+      miniEl.style.top      = '8px';
+      miniEl.style.left     = '0px';
+    }
+
+    const miniMapInstance: L.Map = (mini as any)._miniMap;
+
+    L.circleMarker(
+      [-7.0515, 107.7441],           
+      { radius: 8, color: 'purple', fillOpacity: 0.8 }
+    )
+      .bindPopup('Area Kajian')
+      .addTo(miniMapInstance);
+
+    return () => {
+      map.removeControl(mini);
+    };
+  }, [map]);
+
+  return null;
+}
 
 
 function InvalidateOnFrameChange({ frame }: { frame: any }) {
@@ -26,19 +75,66 @@ function InvalidateOnFrameChange({ frame }: { frame: any }) {
   return null;
 }
 
+function CropMask() {
+  const map = useMap()
+
+  useEffect(() => {
+    // 1) Definisi “dunia” (luar kotak)  
+    const world: LatLngExpression[] = [
+      [-90, -180],
+      [-90,  180],
+      [ 90,  180],
+      [ 90, -180],
+    ]
+
+
+    const sw = BOUNDS_BDG[0]  
+    const ne = BOUNDS_BDG[1]  
+    const hole: LatLngExpression[] = [
+      [ sw[0], sw[1] ], 
+      [ sw[0], ne[1] ], 
+      [ ne[0], ne[1] ], 
+      [ ne[0], sw[1] ], 
+    ]
+
+
+    const mask = L.polygon(
+      [ world, hole ],
+      {
+        stroke: false,
+        fillColor: '#333',  
+        fillOpacity: 0.7,
+        interactive: false,   
+        pane: 'overlayPane',   
+      }
+    )
+
+    mask.addTo(map)
+
+    return () => { map.removeLayer(mask) }
+  }, [map])
+
+  return null
+}
+
+
+const ForwardedImageOverlay = React.forwardRef<
+  LeafletImageOverlay,                           
+  React.ComponentProps<typeof ImageOverlay>       
+>((props, ref) => {
+  return <ImageOverlay ref={ref as any} {...props} />
+})
+ForwardedImageOverlay.displayName = 'ForwardedImageOverlay'
+
 
 const MemoizedImageOverlay = React.memo(
-  (props: React.ComponentProps<typeof ImageOverlay>) => <ImageOverlay {...props} />,
+  ForwardedImageOverlay,
   (prev, next) =>
     prev.url === next.url &&
     prev.opacity === next.opacity &&
     prev.zIndex === next.zIndex
-);
-
-
-MemoizedImageOverlay.displayName = 'MemoizedImageOverlay';
-
-// ========== TIPE DATA ==========
+)
+MemoizedImageOverlay.displayName = 'MemoizedImageOverlay'
 export type CloudDot = {
   lat: number;
   lon: number;
@@ -55,33 +151,27 @@ type CloudLegend = {
   [key: string]: LegendCategory[];
 };
 
+type Frame = { filename: string; url: string; datetime: string }
+type Payload = {
+  infrared: Frame[]
+  infraredLegend: Frame[]
+  trueColor: Frame[]
+  trueColorHD: Frame[]
+}
 
-// ========== KONSTANTA ==========
-const BOUNDS_INDO: [[number, number], [number, number]] = [
-  [-11, 94],
-  [25, 142]
+
+
+const BOUNDS_BDG: [[number, number], [number, number]] = [
+  [-7.28, 107.58],
+  [-6.92, 107.94]
 ];
+
 
 const DEFAULT_ZOOM = 8;
 
-const CLOUD_LEGEND: CloudLegend = {
-  truecolor: [
-    { name: "Awan tinggi yang terbentuk dari es", rgb: [77, 205, 205] },
-    { name: "Awan rendah yang terdiri dari tetes air", rgb: [220, 200, 200] },
-    { name: "Awan", rgb: [95, 245, 245] },
-    { name: "Asap", rgb: [15, 95, 116] },
-    { name: "Salju/Es", rgb: [21, 233, 221] }
-  ],
-  natural: [
-    { name: "Awan", rgb: [95, 245, 245] },
-    { name: "Asap", rgb: [15, 95, 116] },
-    { name: "Awan tinggi yang terbentuk dari es", rgb: [77, 205, 205] },
-    { name: "Awan rendah yang terdiri dari tetes air", rgb: [220, 200, 200] },
-    { name: "Salju/Es", rgb: [21, 233, 221] }
-  ]
-};
 
-// [minLon, minLat, maxLon, maxLat]
+
+
 const AREA_EXTENT = {
   minLon: 107.58,
   minLat: -7.28,
@@ -115,7 +205,7 @@ const wilayahList = [
   { name: "Buahbatu", lat: -6.9500, lon: 107.6700 },  
 ];
 
-// ========== KOMPONEN DINAMIS ==========
+
 const MapContainer = dynamic(
   () => import('react-leaflet').then((mod) => mod.MapContainer),
   { 
@@ -154,33 +244,8 @@ const FungsiPlot = dynamic(() => import('./components/plot'), {
   loading: () => <div className="text-white">Memuat analisis...</div>
 });
 
-// ========== KOMPONEN LIMIT BOUNDS ==========
-const LimitBounds = () => {
-  const map = useMap();
-  const bounds = BOUNDS_INDO;
 
-  useEffect(() => {
-    if (!map) return;
 
-    const leafletBounds = new (window as any).L.LatLngBounds(
-      new (window as any).L.LatLng(bounds[0][0], bounds[0][1]),
-      new (window as any).L.LatLng(bounds[1][0], bounds[1][1])
-    );
-
-    const checkBounds = () => {
-      if (!leafletBounds.contains(map.getCenter())) {
-        map.panInsideBounds(leafletBounds, { animate: true });
-      }
-    };
-
-    map.on('moveend', checkBounds);
-    return () => {
-      map.off('moveend', checkBounds);
-    };
-  }, [map, bounds]);
-
-  return null;
-};
 
 function MapEvents({ onMap }: { onMap: (m: L.Map) => void }) {
   const map = useMap();
@@ -189,14 +254,14 @@ function MapEvents({ onMap }: { onMap: (m: L.Map) => void }) {
   }, [map, onMap]);
   return null;
 }
-// ========== KOMPONEN UTAMA ==========
+
+
 export default function FullMapPage() {
   const [leaflet, setLeaflet] = useState<any>(null);
   const [isClient, setIsClient] = useState(false);
   const [wilayahIcon, setWilayahIcon] = useState<any>(null);
-  const [mode, setMode] = useState<'truecolor' | 'natural'>('truecolor');
+  const [mode, setMode] = useState<'infrared'|'trueColor'|'trueColorHD'>('infrared')
   const [isPlaying, setIsPlaying] = useState(false);
-  const [frames, setFrames] = useState<HimawariFrame[]>([]);
   const [current, setCurrent] = useState(0);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [notif, setNotif] = useState<string | null>(null);
@@ -206,64 +271,64 @@ export default function FullMapPage() {
   const [showWilayahDots, setShowWilayahDots] = useState(false);
   const [showAnalisis, setShowAnalisis] = useState(false);
   const [cloudDots, setCloudDots] = useState<CloudDot[]>([]);
-  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
-  const [showGoogle, setShowGoogle] = useState(false);
   const [geojsonData, setGeojsonData] = useState<FeatureCollection | null>(null);
   const [map, setMap] = useState<any>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const mapRef = useRef<any>(null);
-  const [imageBounds, setImageBounds] = useState<any>(null);
-  const imageCache = useRef<Record<string, HTMLImageElement>>({});
-  const overlayRef = useRef<any>(null);
   const [loading, setLoading] = useState(true);
-  const legendItems = CLOUD_LEGEND[mode];
   const animRef = useRef<number>();
   const lastTimeRef = useRef<number>(0);
   const imgCache = useRef<Record<string, HTMLImageElement>>({})
+  const [payload, setPayload] = useState<Payload|null>(null)
+  const [frames, setFrames]  = useState<Frame[]>([])
+  const [legendFrames, setLegendFrames] = useState<Frame[]>([])
 
-   // ========== ANIMASI FRAME ========== 
-   const frame = frames.length ? frames[current] : undefined;
-   const overlayUrl = useMemo(() => {
-      if (!frame) return ''
-      return `/api/image_frame_himawari?filename=${encodeURIComponent(frame.filename)}`
-    }, [frame?.filename])
+
+
+  const frame = frames.length ? frames[current] : undefined;
+  const overlayUrl = frame
+    ? `/api/image_frame_himawari?filename=${encodeURIComponent(frame.filename)}`
+    : '';
 
   useEffect(() => {
-    // Misal fetchHimawariList sudah set state frames
     frames.forEach(f => {
-      // hanya preload sekali per filename
       if (!imgCache.current[f.filename]) {
-        const img = new Image()
+        const img = new window.Image()
         img.crossOrigin = 'Anonymous'
         img.src = `/api/image_frame_himawari?filename=${encodeURIComponent(f.filename)}`
-        img.decode().catch(() => {})  // optional: tunggu decode
+
+        img.decode().catch(() => {})  
         imgCache.current[f.filename] = img
       }
     })
   }, [frames])
 
 
-  const getData = useCallback(async () => {
-    const data: HimawariFrame[] = await fetchHimawariList();
-    const filtered = data.filter(f =>
-      mode === 'truecolor' ? f.filename.startsWith('tr_color_') : f.filename.startsWith('ntr_color_')
-    );
-    setFrames(filtered);
-    setLoading(false);
+const getData = useCallback(async () => {
+  setLoading(true);
+  try {
+    const resp = await fetch('/api/list_data_satelite');
+    const data: Payload = await resp.json();
+    setPayload(data);
 
-      filtered.forEach(f => {
-        if (!imageCache.current[f.filename]) {
-          const img = new Image();
-          img.crossOrigin = 'Anonymous';
-          img.src = `/api/image_frame_himawari?filename=${encodeURIComponent(f.filename)}`;
-          imageCache.current[f.filename] = img;
-        }
-      });
 
-    if (filtered.length > 0 && !hasInteracted) {
-      setCurrent(filtered.length - 1);
-    }
-  }, [mode, hasInteracted]);
+    const group = data[mode] || [];
+    setFrames(group);
+    setCurrent(group.length - 1);
+    setLegendFrames(
+      data.infraredLegend.map(f => ({
+        ...f,
+        // ganti url relatif jadi absolut
+        url: `https://cbmweather.my.id/api/himawari9/${f.filename}`
+  }))
+)
+
+  } catch (e) {
+    console.error('fetch satellite list error', e);
+  }
+  setLoading(false);
+}, [mode]);
+
+
 
   useEffect(() => {
     getData();
@@ -271,129 +336,19 @@ export default function FullMapPage() {
     return () => clearInterval(interval);
   }, [getData]);
 
-  useEffect(() => {
-    if (!overlayRef.current || !frame) return;
-    overlayRef.current.setUrl(
-      `/api/image_frame_himawari?filename=${encodeURIComponent(frame.filename)}`
-    );
-  }, [frame]);
 
-//  useEffect(() => {
-    //if (!frame || !isClient || !showCloudDetection) return;
-    //const canvas = canvasRef.current;
-    //if (!canvas) return;
-    //const ctx = canvas.getContext('2d');
-    //if (!ctx) return;
 
-    //let alive = true;
-
-    //(async () => {
-      //try {
-        // 1. Ambil PNG sebagai Blob
-        //const res = await fetch(overlayUrl, { cache: 'no-store' });
-        //const blob = await res.blob();
-
-        // 2. Buat ImageBitmap (decode + upload GPU lebih cepat)
-        //const bitmap = await createImageBitmap(blob);
-        //if (!alive) return;
-
-        // 3. Set ukuran canvas & gambar bitmap-nya
-        //canvas.width = bitmap.width;
-        //canvas.height = bitmap.height;
-        //ctx.drawImage(bitmap, 0, 0);
-
-        // 4. Ambil data piksel seperti sebelumnya
-        //const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-        //const legend = CLOUD_LEGEND[mode];
-        //const [south, west] = BOUNDS_INDO[0];
-        //const [north, east] = BOUNDS_INDO[1];
-        //const imgW = bitmap.width, imgH = bitmap.height;
-
-        // hitung batas pixel X/Y
-        //const xMin = Math.floor(((AREA_EXTENT.minLon - west) / (east - west)) * imgW);
-        //const xMax = Math.ceil (((AREA_EXTENT.maxLon - west) / (east - west)) * imgW);
-        //const yMin = Math.floor(imgH - ((AREA_EXTENT.maxLat - south) / (north - south)) * imgH);
-        //const yMax = Math.ceil (imgH - ((AREA_EXTENT.minLat - south) / (north - south)) * imgH);
-
-        // struktur kategori & template yg sama
-        //const categories = legend.map(cat => ({ ...cat, pixels: [] as { x: number; y: number }[] }));
-        //const templates = legend.map(cat => {
-          //const [R, G, B] = cat.rgb;
-          //return { ...cat, norm: Math.hypot(R, G, B) };
-        //});
-
-        // loop deteksi piksel
-        //const angleThresh = 0.15;
-        //for (let i = 0; i < data.length; i += 4) {
-          //const r = data[i], g = data[i+1], b = data[i+2];
-          //const idx = i / 4;
-          //const x = idx % imgW, y = Math.floor(idx / imgW);
-          //if (x < xMin || x > xMax || y < yMin || y > yMax) continue;
-          //const pixNorm = Math.hypot(r, g, b);
-          //if (!pixNorm) continue;
-
-          //let bestIdx = -1, bestAngle = Infinity;
-          //templates.forEach((tpl, j) => {
-            //const dot = r*tpl.rgb[0] + g*tpl.rgb[1] + b*tpl.rgb[2];
-            //const cosθ = dot/(pixNorm * tpl.norm);
-            //const angle = Math.acos(Math.min(1, Math.max(-1, cosθ)));
-            //if (angle < bestAngle) {
-              //bestAngle = angle;
-              //bestIdx = j;
-            //}
-          //});
-          //if (bestIdx >= 0 && bestAngle <= angleThresh) {
-            //categories[bestIdx].pixels.push({ x, y });
-          //}
-        //}
-
-        // sampling & konversi ke lat/lng
-        //const markers: CloudDot[] = [];
-        //const PIXEL_LIMIT = 100;
-        //categories.forEach(cat => {
-          //cat.pixels
-            //.sort(() => 0.5 - Math.random())
-            //.slice(0, PIXEL_LIMIT)
-            //.forEach(({ x, y }) => {
-              //const [lat, lon] = pixelToLatLng(x, y, imgW, imgH);
-              //markers.push({ lat, lon, name: cat.name, rgb: cat.rgb });
-            //});
-        //});
-
-        //setCloudDots(markers);
-      //} catch (err) {
-        //console.error('Error fetching/bitmap:', err);
-        //if (alive) setCloudDots([]);
-      //}
-    //})();
-
-    //return () => {
-      //alive = false;
-    //};
-  //}, [frame, mode, overlayUrl, showCloudDetection, isClient]);
-
-    // ====== LOAD GARIS PANTAI ========
-    useEffect(() => {
-      if (showGeojson) {
-        loadGeojson();
-      } else {
-        setGeojsonData(null);
-      }
-    }, [showGeojson]);
 
   useEffect(() => {
     if (!isPlaying || frames.length === 0) {
-      // kalau berhenti, batalkan animasi
+
       if (animRef.current) cancelAnimationFrame(animRef.current);
       return;
     }
 
-    // reset penanda waktu awal
     lastTimeRef.current = performance.now();
-
     const tick = (now: number) => {
       const elapsed = now - lastTimeRef.current;
-      // setiap 2 detik (2000 ms) maju ke frame berikutnya
       if (elapsed >= 2000) {
         setCurrent(prev => (prev + 1) % frames.length);
         lastTimeRef.current = now;
@@ -403,13 +358,13 @@ export default function FullMapPage() {
 
     animRef.current = requestAnimationFrame(tick);
 
-    // cleanup saat unmount atau isPlaying berubah
+
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
   }, [isPlaying, frames.length]);
 
-  // ========== INISIALISASI LEAFLET ==========
+
   useEffect(() => {
     setIsClient(true);
     if (typeof window !== 'undefined') {
@@ -431,53 +386,17 @@ export default function FullMapPage() {
   }, []);
 
 
-  // ========== FUNGSI UTILITAS ==========
-  const pixelToLatLng = (x: number, y: number, imgW: number, imgH: number): [number, number] => {
-    const minLat = Math.min(BOUNDS_INDO[0][0], BOUNDS_INDO[1][0]);
-    const maxLat = Math.max(BOUNDS_INDO[0][0], BOUNDS_INDO[1][0]);
-    const minLon = Math.min(BOUNDS_INDO[0][1], BOUNDS_INDO[1][1]);
-    const maxLon = Math.max(BOUNDS_INDO[0][1], BOUNDS_INDO[1][1]);
-    const lat = minLat + ((imgH - y) / imgH) * (maxLat - minLat);
-    const lon = minLon + (x / imgW) * (maxLon - minLon);
-    return [lat, lon];
+
+  const handleMode = (m: 'infrared' | 'trueColor' | 'trueColorHD') => {
+    setMode(m);
+    const label =
+      m === 'infrared'    ? 'Infrared' :
+      m === 'trueColor'   ? 'True Color' :
+                          'True Color HD';
+    setNotif(`Mode: ${label}`);
+    setTimeout(() => setNotif(null), 2000);
   };
 
-  // ========== HANDLER UI ==========
-
-    const loadGeojson = async () => {
-      const urls = [
-        '/geojson/Indo.json', 
-        '/geojson/gabung_2.json',
-        '/geojson/gabung_3.json',
-        '/geojson/gabung_4.json',
-        '/geojson/gabung_5.json',
-        '/geojson/gabung.json',
-        '/geojson/Ibun.json',
-        '/geojson/Majalaya.json',
-        '/geojson/Mekarjaya.json',
-        '/geojson/Pacet.json',
-        '/geojson/Cikaroya_Majalaya_sekitarnya.json'
-      ];
-      const datasets = await Promise.all(urls.map(u => fetch(u).then(r => r.json())));
-      const merged: FeatureCollection = {
-        type: 'FeatureCollection',
-        features: datasets.flatMap((d: any) => d.features),
-      };
-      setGeojsonData(merged);
-    };
-
-
-
-  const handleMode = () => {
-    const newMode = mode === 'truecolor' ? 'natural' : 'truecolor';
-    setMode(newMode);
-    setTimeout(() => {
-      setNotif(`Mode: ${newMode === "truecolor" ? "True Color" : "Natural Color"}`);
-      setTimeout(() => {
-        setNotif(""); 
-      }, 2000); 
-    }, 1000); 
-  };
 
 
   const handleCloud = () => {
@@ -519,17 +438,7 @@ export default function FullMapPage() {
   };
 
 
-  const handleAnalisis = () => {
-    setShowAnalisis(prev => {
-      setTimeout(() => {
-        setNotif(`Data Awan Model: ${!prev ? "ON" : "OFF"}`);
-        setTimeout(() => {
-          setNotif("");
-        }, 2000); 
-      }, 1000); 
-      return !prev;
-    });
-  };
+
 
 
   const handleRefresh = () => {
@@ -569,11 +478,11 @@ export default function FullMapPage() {
   };
 
 
-  // jika masih loading, tampilkan full‐screen spinner
+
  if (loading) {
    return (
       <div className="flex items-center justify-center w-full h-screen bg-gray-950">
-        <div className="text-white text-lg">Memuat data dan peta…</div>
+        <div className="text-black text-lg">Memuat data dan peta…</div>
       </div>
    );
   }
@@ -582,7 +491,7 @@ export default function FullMapPage() {
   if (!isClient || !leaflet || !wilayahIcon) {
     return (
       <div className="flex items-center justify-center w-full h-screen bg-gray-950">
-        <div className="text-white text-lg">Memuat peta...</div>
+        <div className="text-black text-lg">Memuat peta...</div>
       </div>
     );
   }
@@ -610,28 +519,19 @@ const TrueColorIcon = () => (
   <span className="inline-block w-6 h-6 rounded-full bg-blue-200 flex items-center justify-center text-blue-700 font-bold mr-1 text-xs border-2 border-blue-400">H</span>
 );
 
-const CloudIcon = () => (
-  <svg width="24" height="24" fill="none"><circle cx="12" cy="12" r="11" fill="#B39DDB"/><ellipse cx="12" cy="19" rx="7" ry="4" fill="#fff"/><ellipse cx="16" cy="12" rx="4" ry="2" fill="#fff"/></svg>
-);
+
 
 const DotsIcon = () => (
   <svg width="24" height="24" fill="none"><circle cx="12" cy="12" r="10" fill="#81C784"/><circle cx="12" cy="12" r="5" fill="#43A047"/></svg>
 );
 
-const CoastIcon = () => (
-  <svg width="24" height="24" fill="none"><rect x="4" y="14" width="16" height="4" rx="2" fill="#26C6DA"/><rect x="4" y="9" width="16" height="4" rx="2" fill="#4DD0E1"/></svg>
-);
-
-const AnalisisIcon = () => (
-  <svg width="24" height="24" fill="none"><circle cx="12" cy="12" r="10" fill="#80DEEA"/><rect x="7" y="8" width="2.5" height="8" rx="1.25" fill="#00ACC1"/><rect x="11" y="11" width="2.5" height="5" rx="1.25" fill="#00ACC1"/><rect x="15" y="9" width="2.5" height="7" rx="1.25" fill="#00ACC1"/></svg>
-);
 
 const PrevIcon = () => (
-  <svg width="32" height="32" fill="none"><path d="M20 10l-6 6 6 6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+  <span className="text-white text-2xl font-bold select-none">|&lt;</span>
 );
 
 const NextIcon = () => (
-  <svg width="32" height="32" fill="none"><path d="M12 10l6 6-6 6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+  <span className="text-white text-2xl font-bold select-none">&gt;|</span>
 );
 
 const PlayIcon = () => (
@@ -674,84 +574,101 @@ const RefreshIcon = () => (
      {!showAnalisis && (
        <div
           className="
-            fixed top-[98px] left-4 z-50
-            hidden sm:flex flex-col gap-2
+            legend
+            fixed top-[150px] left-4 z-50
+            hidden lg:flex flex-col gap-2
             bg-black bg-opacity-60 p-4 rounded-lg
             max-w-xs md:max-w-sm
           "
         >
           <h3 className="text-white font-semibold text-lg">Keterangan</h3>
-          <ul className="list-disc list-inside text-white text-sm space-y-1 mt-2">
-            <li>◻️ Langit Cerah → area tanpa awan</li>
-            <li>🌫️ Awan Tipis → noda putih samar</li>
-            <li>☁️ Awan Campuran → gumpalan awan sedang</li>
-            <li>🌩️ Cumulonimbus (Cb) → tonjolan awan gelap/tebal</li>
+          <ul className="list-none text-white text-sm space-y-3 mt-2">
+            <li>
+              <span className="font-bold">Peta Infrared – Brightness Temperature</span>
+              <div className="ml-2 mt-1 space-y-1">
+                <div className="flex items-center">
+                  <span className="inline-flex items-center mr-2">
+                    <span className="w-4 h-4 rounded-full bg-red-500 border-2 border-red-300 flex items-center justify-center mr-1 shadow">
+                      <span className="text-[8px]">🔥</span>
+                    </span>
+                  </span>
+                  <span className="text-red-200 font-semibold mr-1">Merah:</span>
+                  <span className="text-gray-200">Langit cerah/awan rendah</span>
+                </div>
+                <div className="flex items-center">
+                  <span className="inline-flex items-center mr-2">
+                    <span className="w-4 h-4 rounded-full bg-blue-500 border-2 border-blue-300 flex items-center justify-center mr-1 shadow">
+                      <span className="text-[8px]">❄️</span>
+                    </span>
+                  </span>
+                  <span className="text-blue-200 font-semibold mr-1">Biru:</span>
+                  <span className="text-gray-200">Awan tinggi (Cb), ada potensi hujan tinggi</span>
+                </div>
+
+              </div>
+            </li>
+            <li>
+              <span className="font-bold">Peta Himawari True Color / True Color HD</span>
+              <div className="ml-2 mt-1 flex items-center">
+                <span className="w-4 h-4 rounded bg-gray-200 border border-gray-400 mr-2 flex items-center justify-center">
+                  <span className="text-[13px]">☁️</span>
+                </span>
+                <span className="text-gray-100 font-semibold mr-1">Putih:</span>
+                <span className="text-gray-200">Ada awan yang terdeteksi</span>
+              </div>
+            </li>
           </ul>
-          <p className="text-white text-xs italic mt-3">
-            Sumber: Introduction Himawari-8 RGB Composite
-          </p>
+        <div className="flex flex-col gap-0">
+          <span className="text-white text-xs">True Color hanya untuk pengamatan pagi/siang/sore hari</span>
+          <span className="text-white text-xs italic">Sumber: Introduction Himawari-8 RGB Composite</span>
+        </div>
        </div>
      )}
-
-
    
       <div className="absolute top-[68px] left-0 right-0 bottom-0 z-0">
         <MapContainer
-          center={[-7.05, 107.75]}
-          zoom={DEFAULT_ZOOM}
-          minZoom={6}
-          maxZoom={15}
-          ref={mapRef} 
+          bounds={BOUNDS_BDG}
+          boundsOptions={{ padding: [20,20] }}
           zoomControl={false}
-          maxBounds={BOUNDS_INDO}
-          maxBoundsViscosity={1.0}
-          scrollWheelZoom={true}
-          dragging={true}
-          className="w-full h-[100vh] min-h-[230px]"
+          scrollWheelZoom
+          className="w-full h-full"
         >
+          <ZoomControl position="bottomleft" />
+          <ScaleControl position="bottomright" imperial={false} />
+          <MiniMapControl />
           <MapEvents onMap={setMap}/>
-          <LimitBounds />
+
 
           <InvalidateOnFrameChange frame={frame} />
+
           
-          {!showGoogle ? (
-            <TileLayer
-              url="https://basemaps.cartocdn.com/dark_nolabel/{z}/{x}/{y}{r}.png"
-              attribution="© OpenStreetMap"
-            />
-          ) : (
-            <TileLayer
+
+           <TileLayer
               url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
               attribution="© Google Maps"
             />
-          )}
+           <CropMask />
 
           
           <MemoizedImageOverlay
-            ref={overlayRef}
             url={overlayUrl}
-            bounds={BOUNDS_INDO}
+            bounds={BOUNDS_BDG}
             opacity={0.8}
             zIndex={10}
           />
-          
-
-         
+                   
           {showWilayahDots && wilayahList.map(w => (
             <CircleMarker
               key={w.name}
               center={[w.lat, w.lon]}
               radius={6}
-              pathOptions={{ color: '#FFD700', fillColor: '#FFD700', fillOpacity: 1 }}
+              pathOptions={{ color: '#f700ffff', fillColor: '#FFD700', fillOpacity: 1 }}
             >
               <Tooltip direction="right" offset={[8, 0]} permanent>
                 <span className="font-bold text-sm">{w.name}</span>
               </Tooltip>
             </CircleMarker>
           ))}
-
-
-      
           {showCloudDetection && cloudDots.map((dot, idx) => (
             <CircleMarker
               key={idx}
@@ -774,7 +691,38 @@ const RefreshIcon = () => (
         )}
         </MapContainer>
       </div>
- 
+      
+      {mode === 'infrared' && legendFrames.length > 0 && !showAnalisis && (
+        <div className="
+          hidden xl:flex
+          absolute
+          top-[160px]
+          right-[180px] xl:right-[260px]
+          z-40
+          bg-white/80
+          backdrop-blur-md
+          border border-gray-200
+          rounded-xl
+          shadow-2xl
+          p-1 lg:p-2
+          flex-col items-center
+          w-24 lg:w-28
+          max-h-[65vh]
+        ">
+        <Image
+          src={legendFrames[legendFrames.length - 1].url}
+          alt="Infrared Legend"
+          width={200}
+          height={200}
+          className="max-h-[60vh] rounded-lg shadow"
+          style={{ objectFit: 'contain' }}
+        />
+          <span className="text-gray-700 text-xs text-center mt-1 select-none font-semibold">
+            Legenda Suhu Awan (°C)
+          </span>
+        </div>
+      )}
+    
       <div className="fixed top-[104px] right-2 z-40 flex flex-col items-end gap-2 md:gap-5">
         <button
           className="w-12 h-12 md:w-[62px] md:h-[62px] rounded-full bg-white/60 hover:bg-white shadow-xl flex items-center justify-center border-2 border-white/80"
@@ -787,33 +735,45 @@ const RefreshIcon = () => (
           <div className="relative">
             <div className="absolute inset-0 bg-black/70 rounded-3xl shadow-2xl" style={{ zIndex: 1 }} />
             <div className="relative flex flex-col gap-2 md:gap-3 items-end z-10 p-3 md:p-4">
-              <button
-                className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold shadow bg-white/90 border-2 border-blue-200 text-[13px] md:text-base text-cyan-700`}
-                onClick={handleMode}
-              >
-                <TrueColorIcon />
-                <span>{mode === 'truecolor' ? 'True Color' : 'Natural Color'}</span>
-              </button>
+            {/* MODE SELECTION */}
+            <button
+              className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold shadow ${
+                mode === 'infrared'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white/90 text-black'
+              } border-2 border-blue-200`}
+              onClick={() => handleMode('infrared')}
+            >
+              📡 Infrared
+            </button>
+            <button
+              className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold shadow ${
+                mode === 'trueColor'
+                  ? 'bg-green-600 text-white'
+                  : 'bg-white/90 text-black'
+              } border-2 border-green-200`}
+              onClick={() => handleMode('trueColor')}
+            >
+              <TrueColorIcon />
+              <span>True Color</span>
+            </button>
+            <button
+                  className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold shadow ${
+                    mode === 'trueColorHD'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-white/90 text-black'
+                  } border-2 border-red-200`}
+                  onClick={() => handleMode('trueColorHD')}
+                >
+                  <TrueColorIcon />
+                  <span>True Color HD</span>
+                </button>
               <button
                 className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold border-2 text-[13px] md:text-base ${showWilayahDots ? 'bg-green-200 border-green-600 text-green-800' : 'bg-white/80 border-green-300 text-cyan-700'}`}
                 onClick={handleWilayah}
               >
                 <DotsIcon />
                 <span>Titik Lokasi</span>
-              </button>
-              <button
-                className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold border-2 text-[13px] md:text-base ${showGeojson ? 'bg-yellow-100 border-cyan-600 text-cyan-800' : 'bg-white/80 border-cyan-200 text-cyan-700'}`}
-                onClick={handleCoast}
-              >
-                <CoastIcon />
-                <span>Coastline Map</span>
-              </button>
-              <button
-                className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold border-2 text-[13px] md:text-base ${showAnalisis ? 'bg-blue-100 border-cyan-600 text-cyan-800' : 'bg-white/80 border-cyan-200 text-cyan-700'}`}
-                onClick={handleAnalisis}
-              >
-                <AnalisisIcon />
-                <span>Data Awan Model</span>
               </button>
               <button
                 className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-bold border-2 text-[13px] md:text-base ${showAnalisis ? 'bg-cyan-100 border-cyan-600 text-cyan-800' : 'bg-white/80 border-cyan-200 text-cyan-700'}`}
@@ -872,17 +832,6 @@ const RefreshIcon = () => (
           </div>
         </div>
       )}
-
-
-      {showAnalisis && (
-        <div className="fixed inset-x-0 flex items-start justify-start px-2 sm:px-4 mt-16">
-          <div className="relative flex flex-col rounded-2xl w-full max-w-[90%] sm:max-w-3xl md:max-w-4xl xl:max-w-4xl p-3 sm:p-5 md:p-8 overflow-hidden">
-            <div className="w-full mb-4">
-              <FungsiPlot />
-            </div>
-          </div>
-        </div>
-      )} 
     </div>
   );
 }
