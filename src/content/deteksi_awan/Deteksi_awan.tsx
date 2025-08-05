@@ -619,6 +619,7 @@ const RefreshIcon = () => (
             </li>
           </ul>
         <div className="flex flex-col gap-0">
+          <span className="text-white text-xs">Update tiap 10 menit, ramal hujan 1–2 jam ke depan</span>
           <span className="text-white text-xs">True Color hanya untuk pengamatan pagi/siang/sore hari</span>
           <span className="text-white text-xs italic">Sumber: Introduction Himawari-8 RGB Composite</span>
         </div>

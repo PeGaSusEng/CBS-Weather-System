@@ -691,10 +691,24 @@ useEffect(() => {
                               </p>
                             </div>
                             <div>
+                              <h4 className="text-sm font-semibold text-gray-700">Dari mana data GSMaP diperoleh?Apakah sama yang antara tabel dan Grafik?</h4>
+                              <p className="text-sm text-gray-500">
+                                <strong>Global Satellite Mapping of Precipitation</strong>: Diperoleh dari halaman resmi <em>JAXA Himawari Monitor</em> khusus untuk wilayah Cekungan Bandung.
+                                Data pada GSMap pada tabel dan grafik baik metode dan hasil yang ditampilkan adalah sama.
+                              </p>
+                            </div>
+                            <div>
                               <h4 className="text-sm font-semibold text-gray-700">AWS (Observasi)</h4>
                               <p className="text-sm text-gray-500">
                                 <strong>Automatic Weather Station</strong>: data curah hujan yang <em>diukur langsung</em> oleh sensor di stasiun cuaca otomatis, memberikan
                                 akurasi tinggi di titik lokasi.
+                              </p>
+                            </div>
+                            <div>
+                              <h4 className="text-sm font-semibold text-gray-700">Apa Bedanya AWS di Grafik dan AWS di Tabel?</h4>
+                              <p className="text-sm text-gray-500">
+                                <strong>AWS di Grafik</strong>: Curah hujan langsung diukur setiap 5 menit oleh sensor di titik pengukuran.<br/>
+                                <strong>AWS di Tabel</strong>: Angka rata-rata curah hujan AWS di tiap wilayah, diolah untuk melihat tren harian.
                               </p>
                             </div>
                           </div>

@@ -72,6 +72,10 @@ export default function TabelPrediksiHujan() {
           else hi = mid;
         }
         const cand = [arr[lo], arr[lo - 1]].filter(Boolean) as Timed[];
+        if (cand.length === 0) {
+          // misal: kembalikan fallback atau throw error
+          return { waktu_wib: "", ch_mm: 0, t: target };
+        }
         return cand.reduce((best, cur) =>
           Math.abs(cur.t - target) < Math.abs(best.t - target) ? cur : best
         );

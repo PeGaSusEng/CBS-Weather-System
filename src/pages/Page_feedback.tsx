@@ -104,7 +104,7 @@ export default function FeedbackForm() {
 
           {/* Pertanyaan 1–6 */}
           {([
-            ['question_1', '1. Bagaimana pendapat Anda tentang tampilan website CBM?', ['Sangat Baik', 'Baik', 'Cukup', 'Kurang']],
+            ['question_1', '1. Bagaimana pendapat Anda tentang tampilan website CBS?', ['Sangat Baik', 'Baik', 'Cukup', 'Kurang']],
             ['question_2', '2. Apakah informasi cuaca yang ditampilkan mudah dipahami?', ['Sangat Mudah', 'Mudah', 'Sulit', 'Sangat Sulit']],
             ['question_3', '3. Seberapa akurat prediksi cuaca menurut Anda?', ['Sangat Akurat', 'Cukup Akurat', 'Kurang Akurat', 'Tidak Akurat']],
             ['question_4', '4. Bagaimana performa kecepatan akses sistem saat digunakan?', ['Cepat', 'Cukup Cepat', 'Lambat']],

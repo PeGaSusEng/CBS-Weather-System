@@ -13,7 +13,7 @@ export default function PredictHujan() {
  
       <div className="w-full max-w-5xl">
         <h2 className="text-2xl font-bold text-blue-700 mb-4 text-center">
-          Klasifikasi Curah Hujan <span className="text-yellow-500">BMKG</span>
+          Klasifikasi Curah Hujan Yang Digunakan Berdasarkan <span className="text-yellow-500">BMKG</span>
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="flex flex-col items-center bg-white p-6 rounded-xl shadow hover:shadow-lg transition">
@@ -41,9 +41,15 @@ export default function PredictHujan() {
 
 
       <div className="w-full max-w-5xl">
-        <h2 className="text-xl font-medium text-gray-700 mb-3 text-center">
-          Tabel Perbandingan Prakiraan Cuaca dengan Data Observasi dan Data Satelit selama 24 jam
-        </h2>
+          <div className="bg-gradient-to-r from-blue-50 via-white to-blue-50 rounded-2xl shadow p-5 mb-6 text-center">
+            <h2 className="text-2xl sm:text-3xl font-semibold text-blue-800 leading-snug">
+              Seberapa Akurat Prakiraan Hujan Kita?
+            </h2>
+            <p className="mt-2 text-base sm:text-lg text-gray-600">
+              Perbandingan Prakiraan Model dengan Data Lapangan&nbsp;&amp; Satelit <br className="hidden sm:block" />
+              Selama&nbsp;24 Jam
+            </p>
+          </div>
         <TabelHujan />
       </div>
     </div>
