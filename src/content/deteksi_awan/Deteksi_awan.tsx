@@ -2,9 +2,7 @@
 import dynamic from 'next/dynamic';
 import React, { useState, useEffect, useRef, useCallback,useMemo } from 'react';
 import { useMap } from 'react-leaflet';
-import { restartSchedulerVisibelAwan } from '@/utils/refresh';
-import { fetchHimawariList, HimawariFrame } from '@/utils/fetchHimawari';
-import { GeoJSON } from 'react-leaflet'; 
+import { restartSchedulerVisibelAwan } from '@/utils/refresh'; 
 import debounce from 'lodash.debounce';
 import { CircleMarker as LeafletCircleMarker, Tooltip } from 'react-leaflet';
 import type { FeatureCollection } from 'geojson';
@@ -15,16 +13,27 @@ import { ZoomControl, ScaleControl } from 'react-leaflet'
 import MiniMap from 'leaflet-minimap'
 import Image from "next/image";
 
+const AREA_BOUNDS: { [key: string]: [[number, number], [number, number]] } = {
+  "cekungan_penuh": [ [-7.28, 107.58], [-6.85, 107.94] ],
+  "barat":          [ [-6.98, 107.45], [-6.82, 107.56] ],
+  "tengah":         [ [-7.02, 107.56], [-6.80, 107.75] ],
+  "timur":          [ [-7.05, 107.75], [-6.90, 107.91] ]
+};
 
+
+function parseAreaFromFilename(filename: string): string {  
+  const match = filename.match(/^(?:b13|true_color_HD|true_color)_(.+)_\d{8}_\d{4}\.png$/);
+  if (match && match[1]) {
+    return match[1];
+  }
+  return ''; 
+}
 
 export function MiniMapControl() {
   const map = useMap();
 
   useEffect(() => {
-    // 1. Buat layer OSM untuk minimap
     const osm2 = new L.TileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
-
-    // 2. Pasang minimap ke peta utama
     const mini = new MiniMap(osm2, {
       toggleDisplay: true,
       minimized: false,
@@ -32,7 +41,6 @@ export function MiniMapControl() {
       height: 160,
     }).addTo(map);
 
-    // 3. Dapatkan container minimap untuk styling (opsional)
     const miniEl = (mini as any).getContainer();
     const legendEl = document.querySelector<HTMLElement>('.legend');
     if (legendEl && miniEl) {
@@ -43,9 +51,8 @@ export function MiniMapControl() {
     }
 
     const miniMapInstance: L.Map = (mini as any)._miniMap;
-
     L.circleMarker(
-      [-7.0515, 107.7441],           
+      [-7.0515, 107.7441],         
       { radius: 8, color: 'purple', fillOpacity: 0.8 }
     )
       .bindPopup('Area Kajian')
@@ -77,43 +84,28 @@ function InvalidateOnFrameChange({ frame }: { frame: any }) {
 
 function CropMask() {
   const map = useMap()
-
   useEffect(() => {
-    // 1) Definisi “dunia” (luar kotak)  
     const world: LatLngExpression[] = [
-      [-90, -180],
-      [-90,  180],
-      [ 90,  180],
-      [ 90, -180],
+      [-90, -180], [-90,  180], [ 90,  180], [ 90, -180],
     ]
-
-
-    const sw = BOUNDS_BDG[0]  
-    const ne = BOUNDS_BDG[1]  
+    const sw = BOUNDS_BDG[0]
+    const ne = BOUNDS_BDG[1]
     const hole: LatLngExpression[] = [
-      [ sw[0], sw[1] ], 
-      [ sw[0], ne[1] ], 
-      [ ne[0], ne[1] ], 
-      [ ne[0], sw[1] ], 
+      [ sw[0], sw[1] ], [ sw[0], ne[1] ], [ ne[0], ne[1] ], [ ne[0], sw[1] ],
     ]
-
-
     const mask = L.polygon(
       [ world, hole ],
       {
         stroke: false,
-        fillColor: '#333',  
+        fillColor: '#333',
         fillOpacity: 0.7,
-        interactive: false,   
-        pane: 'overlayPane',   
+        interactive: false,
+        pane: 'overlayPane',
       }
     )
-
     mask.addTo(map)
-
     return () => { map.removeLayer(mask) }
   }, [map])
-
   return null
 }
 
@@ -162,8 +154,8 @@ type Payload = {
 
 
 const BOUNDS_BDG: [[number, number], [number, number]] = [
-  [-7.28, 107.58],
-  [-6.92, 107.94]
+  [-7.28, 107.45], 
+  [-6.80, 107.94]  
 ];
 
 
@@ -181,28 +173,42 @@ const AREA_EXTENT = {
 
 
 const wilayahList = [
-  { name: "Majalaya", lat: -7.0515, lon: 107.7441 },
-  { name: "Ibun", lat: -7.1124, lon: 107.7549 },
-  { name: "Paseh", lat: -7.0807, lon: 107.7894 },
-  { name: "Cikitu", lat: -7.058, lon: 107.727 }, 
-  { name: "Nagrak_Pacet", lat: -7.085, lon: 107.721 }, 
-  { name: "Cihaawuk", lat: -7.032, lon: 107.851 },
-  { name: "Rancaekek", lat: -6.9807, lon: 107.7312 },  
-  { name: "Solokanjeruk", lat: -7.0118, lon: 107.7468 },
-  { name: "Pacet", lat: -7.1400, lon: 107.8200 },  
-  { name: "Cikancung", lat: -7.0855, lon: 107.8300 },   
-  { name: "Kertasari", lat: -7.2200, lon: 107.7500 },
-  { name: "Ciparay", lat: -7.0025, lon: 107.7050 },
-  { name: "Cileunyi", lat: -6.9500, lon: 107.7500 },
-  { name: "Jatinangor", lat: -6.9985, lon: 107.8642 },  
-  { name: "Arjasari", lat: -7.1100, lon: 107.6300 },
-  { name: "Banjaran", lat: -7.0700, lon: 107.6100 },
+  { name: "Bandung Kota", lat: -6.9175, lon: 107.6191 },
+  { name: "Lembang", lat: -6.8122, lon: 107.6185 },
+  { name: "Gedebage", lat: -6.9500, lon: 107.7000 },
+  { name: "Buahbatu", lat: -6.9500, lon: 107.6700 },
+  { name: "Rancasari", lat: -7.0300, lon: 107.7000 },
+  { name: "Ujungberung", lat: -6.9039, lon: 107.7120 },
+  { name: "Braga", lat: -6.9178, lon: 107.6098 },
+  { name: "Pusat Kota (Alun-alun)", lat: -6.9219, lon: 107.6071 },
+  { name: "Gedung Sate", lat: -6.9025, lon: 107.6186 },
+  { name: "ITB", lat: -6.8917, lon: 107.6106 },
+  { name: "Cisitu", lat: -6.8785, lon: 107.6152 },
+  { name: "Tubagus Ismail", lat: -6.8876, lon: 107.6201 },
+  { name: "Dago Atas", lat: -6.8651, lon: 107.6273 },
+  { name: "Pangalengan", lat: -7.2181, lon: 107.5925 },
   { name: "Baleendah", lat: -7.0050, lon: 107.6100 },
   { name: "Dayeuhkolot", lat: -6.9900, lon: 107.6100 },
-  { name: "Rancasari", lat: -7.0300, lon: 107.7000 }, 
-  { name: "Gedebage", lat: -6.9500, lon: 107.7000 },
+  { name: "Banjaran", lat: -7.0700, lon: 107.6100 },
+  { name: "Arjasari", lat: -7.1100, lon: 107.6300 },
+  { name: "Kertasari", lat: -7.2200, lon: 107.7500 },
+  { name: "Pacet", lat: -7.1400, lon: 107.8200 },
+  { name: "Nagrak_Pacet", lat: -7.085, lon: 107.721 },
+  { name: "Ciparay", lat: -7.0025, lon: 107.7050 },
+  { name: "Rancaekek", lat: -6.9807, lon: 107.7312 },
+  { name: "Cileunyi", lat: -6.9500, lon: 107.7500 },
+  { name: "Majalaya", lat: -7.0515, lon: 107.7441 },
+  { name: "Solokanjeruk", lat: -7.0118, lon: 107.7468 },
+  { name: "Ibun", lat: -7.1124, lon: 107.7549 },
+  { name: "Paseh", lat: -7.0807, lon: 107.7894 },
+  { name: "Cikancung", lat: -7.0855, lon: 107.8300 },
+  { name: "Cikitu", lat: -7.058, lon: 107.727 },
+  { name: "Padalarang", lat: -6.8394, lon: 107.4939 },
+  { name: "Batujajar", lat: -6.8906, lon: 107.5011 },
   { name: "Cimanggung", lat: -6.9500, lon: 107.9000 },
-  { name: "Buahbatu", lat: -6.9500, lon: 107.6700 },  
+  { name: "Jatinangor", lat: -6.9332, lon: 107.7797 },
+  { name: "Cihaawuk", lat: -7.032, lon: 107.851 },
+  { name: "Cimahi", lat: -6.8800, lon: 107.5400 }
 ];
 
 
@@ -279,90 +285,116 @@ export default function FullMapPage() {
   const lastTimeRef = useRef<number>(0);
   const imgCache = useRef<Record<string, HTMLImageElement>>({})
   const [payload, setPayload] = useState<Payload|null>(null)
-  const [frames, setFrames]  = useState<Frame[]>([])
+  const [frameGroups, setFrameGroups] = useState<Array<{ datetime: string; frames: Frame[] }>>([]);
   const [legendFrames, setLegendFrames] = useState<Frame[]>([])
+  const currentFrames = useMemo(() => {
+    return frameGroups[current]?.frames || [];
+  }, [frameGroups, current]);
 
 
-
-  const frame = frames.length ? frames[current] : undefined;
-  const overlayUrl = frame
-    ? `/api/image_frame_himawari?filename=${encodeURIComponent(frame.filename)}`
-    : '';
 
   useEffect(() => {
-    frames.forEach(f => {
+    const allFrames = frameGroups.flatMap(group => group.frames);
+    allFrames.forEach(f => {
       if (!imgCache.current[f.filename]) {
         const img = new window.Image()
         img.crossOrigin = 'Anonymous'
         img.src = `/api/image_frame_himawari?filename=${encodeURIComponent(f.filename)}`
-
-        img.decode().catch(() => {})  
+        img.decode().catch(() => {})
         imgCache.current[f.filename] = img
       }
     })
-  }, [frames])
+  }, [frameGroups])
 
 
-const getData = useCallback(async () => {
-  setLoading(true);
-  try {
-    const resp = await fetch('/api/list_data_satelite');
-    const data: Payload = await resp.json();
-    setPayload(data);
+  const getData = useCallback(async (isInitialLoad = false) => {
+    if (isInitialLoad) {
+      setLoading(true);
+    }
 
+    try {
+      const resp = await fetch('/api/list_data_satelite');
+      const data: Payload & { error?: string } = await resp.json();
 
-    const group = data[mode] || [];
-    setFrames(group);
-    setCurrent(group.length - 1);
-    setLegendFrames(
-      data.infraredLegend.map(f => ({
-        ...f,
-        // ganti url relatif jadi absolut
-        url: `https://cbmweather.my.id/api/himawari9/${f.filename}`
-  }))
-)
+      if (data.error || !data.infraredLegend) {
+        console.error("API Error atau Data Tidak Lengkap:", data.error || "Key 'infraredLegend' tidak ditemukan");
+        if (isInitialLoad) setLoading(false);
+        return;
+      }
+      
+      setPayload(data);
 
-  } catch (e) {
-    console.error('fetch satellite list error', e);
-  }
-  setLoading(false);
-}, [mode]);
+      if (isInitialLoad) {
+        const initialModeData = data[mode] || [];
+        
+        const groupedByTime = initialModeData.reduce((acc, frame) => {
+          acc[frame.datetime] = acc[frame.datetime] || [];
+          acc[frame.datetime].push(frame);
+          return acc;
+        }, {} as { [datetime: string]: Frame[] });
 
-
+        const completeGroups = Object.values(groupedByTime)
+          .map(group => ({ datetime: group[0].datetime, frames: group }))
+          .filter(group => group.frames.length === 4)
+          .sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
+        
+        setFrameGroups(completeGroups);
+        if (completeGroups.length > 0) {
+          setCurrent(completeGroups.length - 1);
+        }
+      }
+      
+      setLegendFrames(
+        data.infraredLegend.map(f => ({
+          ...f,
+          url: `https://cbmweather.my.id/api/himawari9/${f.filename}`
+        }))
+      );
+    } catch (e) {
+      console.error('fetch satellite list error', e);
+    } finally {
+      if (isInitialLoad) {
+        setLoading(false);
+      }
+    }
+  }, [mode]); 
 
   useEffect(() => {
-    getData();
-    const interval = setInterval(getData, 60000);
+    getData(true); 
+  }, [getData]); 
+  
+  useEffect(() => {
+    const interval = setInterval(() => {
+      console.log("Refreshing data..."); 
+      getData(); 
+    }, 60000);
+
+
     return () => clearInterval(interval);
-  }, [getData]);
+  }, [getData]); 
 
 
 
 
   useEffect(() => {
-    if (!isPlaying || frames.length === 0) {
-
+    if (!isPlaying || frameGroups.length === 0) {
       if (animRef.current) cancelAnimationFrame(animRef.current);
       return;
     }
-
     lastTimeRef.current = performance.now();
     const tick = (now: number) => {
       const elapsed = now - lastTimeRef.current;
       if (elapsed >= 2000) {
-        setCurrent(prev => (prev + 1) % frames.length);
+        setCurrent(prev => (prev + 1) % frameGroups.length);
         lastTimeRef.current = now;
       }
       animRef.current = requestAnimationFrame(tick);
     };
-
     animRef.current = requestAnimationFrame(tick);
-
-
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
-  }, [isPlaying, frames.length]);
+  }, [isPlaying, frameGroups.length]);
 
 
   useEffect(() => {
@@ -387,29 +419,42 @@ const getData = useCallback(async () => {
 
 
 
-  const handleMode = (m: 'infrared' | 'trueColor' | 'trueColorHD') => {
-    setMode(m);
-    const label =
-      m === 'infrared'    ? 'Infrared' :
-      m === 'trueColor'   ? 'True Color' :
+const handleMode = (m: 'infrared' | 'trueColor' | 'trueColorHD') => {
+  setIsPlaying(false);
+  const label =
+    m === 'infrared'    ? 'Infrared' :
+    m === 'trueColor'   ? 'True Color' :
                           'True Color HD';
-    setNotif(`Mode: ${label}`);
-    setTimeout(() => setNotif(null), 2000);
-  };
+  setNotif(`Mode: ${label}`);
+  setTimeout(() => setNotif(null), 2000);
+  if (payload) {
+    const newGroup = payload[m] || [];
+    if (newGroup.length === 0) {
+      setNotif(`Data ${label} tidak tersedia saat ini (kemungkinan malam hari)`);
+      setTimeout(() => setNotif(null), 3000);
+      return; 
+    }
+    setMode(m);
+    
+    const groupedByTime: { [datetime: string]: Frame[] } = newGroup.reduce((acc, frame) => {
+        acc[frame.datetime] = acc[frame.datetime] || [];
+        acc[frame.datetime].push(frame);
+        return acc;
+    }, {} as { [datetime: string]: Frame[] });
 
+    const completeGroups = Object.values(groupedByTime)
+      .map(framesInGroup => ({
+          datetime: framesInGroup[0].datetime,
+          frames: framesInGroup
+      }))
+      .filter(group => group.frames.length === 4) 
+      .sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
+    
 
-
-  const handleCloud = () => {
-    setShowCloudDetection(prev => {
-      setTimeout(() => {
-        setNotif(`Object Detector: ${!prev ? "ON" : "OFF"}`);
-        setTimeout(() => {
-          setNotif(""); 
-        }, 2000);
-      }, 1000); 
-      return !prev;
-    });
-  };
+    setFrameGroups(completeGroups);
+    setCurrent(completeGroups.length > 0 ? completeGroups.length - 1 : 0);
+  }
+};
 
 
   const handleWilayah = () => {
@@ -423,22 +468,6 @@ const getData = useCallback(async () => {
       return !prev;
     });
   };
-
-
-  const handleCoast = () => {
-    setShowGeojson(prev => {
-      setTimeout(() => {
-        setNotif(`Coastline Map: ${!prev ? "ON" : "OFF"}`);
-        setTimeout(() => {
-          setNotif(""); 
-        }, 2000); 
-      }, 1000); 
-      return !prev;
-    });
-  };
-
-
-
 
 
   const handleRefresh = () => {
@@ -469,13 +498,13 @@ const getData = useCallback(async () => {
 
   const handlePrev = () => {
     setHasInteracted(true);
-    setCurrent(prev => (prev - 1 + frames.length) % frames.length);
+    setCurrent(prev => (prev - 1 + frameGroups.length) % frameGroups.length);
   };
 
   const handleNext = () => {
     setHasInteracted(true);
-    setCurrent(prev => (prev + 1) % frames.length);
-  };
+    setCurrent(prev => (prev + 1) % frameGroups.length);
+  }
 
 
 
@@ -496,7 +525,7 @@ const getData = useCallback(async () => {
     );
   }
 
-  if (!frame) {
+  if (!frameGroups[current]) {
     return (
       <div className="flex items-center justify-center w-full h-screen bg-gray-950">
         <div className="text-white text-lg">Memuat data satelit...</div>
@@ -638,25 +667,29 @@ const RefreshIcon = () => (
           <ScaleControl position="bottomright" imperial={false} />
           <MiniMapControl />
           <MapEvents onMap={setMap}/>
-
-
-          <InvalidateOnFrameChange frame={frame} />
-
-          
-
-           <TileLayer
-              url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
-              attribution="© Google Maps"
-            />
-           <CropMask />
-
-          
-          <MemoizedImageOverlay
-            url={overlayUrl}
-            bounds={BOUNDS_BDG}
-            opacity={0.8}
-            zIndex={10}
+          <TileLayer
+            url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
+            attribution="© Google Maps"
           />
+          <CropMask />
+
+
+          {currentFrames.map((frame) => {
+            const areaName = parseAreaFromFilename(frame.filename);
+            const bounds = AREA_BOUNDS[areaName];
+
+            const url = `/api/image_frame_himawari?filename=${encodeURIComponent(frame.filename)}`;
+            
+            return (
+              <MemoizedImageOverlay
+                key={frame.filename}
+                url={url}
+                bounds={bounds}
+                opacity={0.8}
+                zIndex={10}
+              />
+            );
+          })}
                    
           {showWilayahDots && wilayahList.map(w => (
             <CircleMarker
@@ -687,9 +720,6 @@ const RefreshIcon = () => (
               </Popup>
             </CircleMarker>
           ))}
-        {showGeojson && geojsonData && (
-          <GeoJSON data={geojsonData} />
-        )}
         </MapContainer>
       </div>
       
@@ -793,8 +823,8 @@ const RefreshIcon = () => (
         <div className="fixed left-1/2 -translate-x-1/2 bottom-[42px] z-40 flex flex-col items-center w-[97vw] max-w-[440px]">
           <div className="flex items-center bg-black/80 rounded-2xl px-2 sm:px-7 py-2 gap-1 sm:gap-2 shadow-xl w-full justify-between">
             <button
-              onClick={handlePrev}
-              disabled={frames.length === 0}
+              onClick={handlePrev} 
+              disabled={frameGroups.length === 0}
               aria-label="Prev"
               className="p-1 rounded-full hover:bg-white/10 transition"
             >
@@ -809,14 +839,14 @@ const RefreshIcon = () => (
             </button>
             <button
               onClick={handleNext}
-              disabled={frames.length === 0}
+              disabled={frameGroups.length === 0}
               aria-label="Next"
               className="p-1 rounded-full hover:bg-white/10 transition"
             >
               <NextIcon />
             </button>
-            <div key={frame?.datetime} className="ml-1 sm:ml-3 font-semibold text-white text-[12px] sm:text-lg tracking-wide whitespace-nowrap min-w-[70px] sm:min-w-[120px] text-right">
-              {frame?.datetime || "--"} <span className="text-[9px] sm:text-xs">WIB</span>
+            <div key={frameGroups[current]?.datetime} className="ml-1 sm:ml-3 font-semibold text-white text-[12px] sm:text-lg tracking-wide whitespace-nowrap min-w-[70px] sm:min-w-[120px] text-right">
+              {frameGroups[current]?.datetime || "--"} <span className="text-[9px] sm:text-xs">WIB</span>
             </div>
           </div>
           <div className="mt-2 mb-4 text-white text-[11px] sm:text-xs text-center opacity-90 drop-shadow-sm select-none pointer-events-none">

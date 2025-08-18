@@ -87,28 +87,42 @@ const NextIcon = () => (
 );
 
 const wilayahList: Region[] = [
-  { name: "Majalaya", lat: -7.0515, lon: 107.7441 },
-  { name: "Ibun", lat: -7.1124, lon: 107.7549 },
-  { name: "Paseh", lat: -7.0807, lon: 107.7894 },
-  { name: "Cikitu", lat: -7.058, lon: 107.727 }, 
-  { name: "Nagrak_Pacet", lat: -7.085, lon: 107.721 }, 
-  { name: "Cihawuk", lat: -7.032, lon: 107.851 },
-  { name: "Rancaekek", lat: -6.9807, lon: 107.7312 },  
-  { name: "Solokanjeruk", lat: -7.0118, lon: 107.7468 },
-  { name: "Pacet", lat: -7.1400, lon: 107.8200 },  
-  { name: "Cikancung", lat: -7.0855, lon: 107.8300 },   
-  { name: "Kertasari", lat: -7.2200, lon: 107.7500 },
-  { name: "Ciparay", lat: -7.0025, lon: 107.7050 },
-  { name: "Cileunyi", lat: -6.9500, lon: 107.7500 },
-  { name: "Jatinangor", lat: -6.9985, lon: 107.8642 },  
-  { name: "Arjasari", lat: -7.1100, lon: 107.6300 },
-  { name: "Banjaran", lat: -7.0700, lon: 107.6100 },
+  { name: "Bandung Kota", lat: -6.9175, lon: 107.6191 },
+  { name: "Lembang", lat: -6.8122, lon: 107.6185 },
+  { name: "Gedebage", lat: -6.9500, lon: 107.7000 },
+  { name: "Buahbatu", lat: -6.9500, lon: 107.6700 },
+  { name: "Rancasari", lat: -7.0300, lon: 107.7000 },
+  { name: "Ujungberung", lat: -6.9039, lon: 107.7120 },
+  { name: "Braga", lat: -6.9178, lon: 107.6098 },
+  { name: "Pusat Kota (Alun-alun)", lat: -6.9219, lon: 107.6071 },
+  { name: "Gedung Sate", lat: -6.9025, lon: 107.6186 },
+  { name: "ITB", lat: -6.8917, lon: 107.6106 },
+  { name: "Cisitu", lat: -6.8785, lon: 107.6152 },
+  { name: "Tubagus Ismail", lat: -6.8876, lon: 107.6201 },
+  { name: "Dago Atas", lat: -6.8651, lon: 107.6273 },
+  { name: "Pangalengan", lat: -7.2181, lon: 107.5925 },
   { name: "Baleendah", lat: -7.0050, lon: 107.6100 },
   { name: "Dayeuhkolot", lat: -6.9900, lon: 107.6100 },
-  { name: "Rancasari", lat: -7.0300, lon: 107.7000 }, 
-  { name: "Gedebage", lat: -6.9500, lon: 107.7000 },
+  { name: "Banjaran", lat: -7.0700, lon: 107.6100 },
+  { name: "Arjasari", lat: -7.1100, lon: 107.6300 },
+  { name: "Kertasari", lat: -7.2200, lon: 107.7500 },
+  { name: "Pacet", lat: -7.1400, lon: 107.8200 },
+  { name: "Nagrak_Pacet", lat: -7.085, lon: 107.721 },
+  { name: "Ciparay", lat: -7.0025, lon: 107.7050 },
+  { name: "Rancaekek", lat: -6.9807, lon: 107.7312 },
+  { name: "Cileunyi", lat: -6.9500, lon: 107.7500 },
+  { name: "Majalaya", lat: -7.0515, lon: 107.7441 },
+  { name: "Solokanjeruk", lat: -7.0118, lon: 107.7468 },
+  { name: "Ibun", lat: -7.1124, lon: 107.7549 },
+  { name: "Paseh", lat: -7.0807, lon: 107.7894 },
+  { name: "Cikancung", lat: -7.0855, lon: 107.8300 },
+  { name: "Cikitu", lat: -7.058, lon: 107.727 },
+  { name: "Padalarang", lat: -6.8394, lon: 107.4939 },
+  { name: "Batujajar", lat: -6.8906, lon: 107.5011 },
   { name: "Cimanggung", lat: -6.9500, lon: 107.9000 },
-  { name: "Buahbatu", lat: -6.9500, lon: 107.6700 },  
+  { name: "Jatinangor", lat: -6.9332, lon: 107.7797 },
+  { name: "Cihawuk", lat: -7.032, lon: 107.851 },
+  { name: "Cimahi", lat: -6.8800, lon: 107.5400 }
 ];
 
  
@@ -271,7 +285,7 @@ const PetaCBM = () => {
   const [currentDatetime, setCurrentDatetime] = useState<string>('');
   const [currentLegendIndex, setCurrentLegendIndex] = useState<number>(0);
   const [gsmapcekLegendList, setGsmapcekLegendList] = useState<any[]>([]);
-  const bounds = new LatLngBounds([-7.28, 107.58], [-6.92, 107.94]); 
+  const bounds = new LatLngBounds([-7.28, 107.45], [-6.80, 107.94]); 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const awsStations = ["Ibun", "Nagrak_Pacet", "Cihawuk","Cikitu"];
@@ -279,7 +293,7 @@ const PetaCBM = () => {
   const [progress, setProgress] = useState(0);
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [isPending, startTransition] = useTransition();
-  const BOUNDS = new LatLngBounds([-7.28, 107.58], [-6.92, 107.94]);
+  const BOUNDS = new LatLngBounds([-7.28, 107.45], [-6.80, 107.94]);
   const mapStyle = useMemo(() => ({ height: '700px', width: '100%' }), []);
  
   const prevOverlay = useCallback(() => {
